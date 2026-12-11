@@ -610,7 +610,7 @@ final class Controller: NSObject {
             fy0: CGFloat(parts[1]) / rows,
             fx1: (CGFloat(parts[2]) + 1) / cols,
             fy1: (CGFloat(parts[3]) + 1) / rows,
-            visible: parts[6] == 1 && parts[7] == 1
+            visible: parts[6] == 1 && parts[7] >= 1
         )
     }
 

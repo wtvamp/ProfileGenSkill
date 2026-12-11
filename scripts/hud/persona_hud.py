@@ -209,7 +209,7 @@ def _tmux_pane_geometry(pane: str, tmux_bin: str):
         top / rows,
         (right + 1) / cols,
         (bottom + 1) / rows,
-        active == 1 and attached == 1,
+        active == 1 and attached >= 1,
     )
 
 
