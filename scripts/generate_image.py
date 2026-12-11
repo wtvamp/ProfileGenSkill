@@ -18,8 +18,17 @@ avatar frame without preserving aspect ratio is what "stretched profile picture"
 in practice. `width`/`height` in the printed JSON are always the image's real, final (already
 square, when Pillow is available) dimensions -- never a backend's requested-but-unverified size.
 
+**Costumes** (see profilegen/costumes.py): --costume "<outfit>" plus --reference-image <the
+persona's base still> makes the same person in a new outfit. A backend that can edit an image
+(``supports_edit``) is handed the still with an instruction to change only the clothing
+(``prompt.costume_edit_instruction``) -- that is what keeps the face identical. One that can't
+(grok-cli, or ComfyUI with no ``comfyui_edit_workflow``) falls back to a fresh generation from the
+prompt file plus the outfit at the given --seed, and reports ``face_may_drift: true``. A GIF
+reference is reduced to its first frame.
+
 Prints one JSON object to stdout: {"path", "backend", "model", "seed", "width", "height",
-"positive_prompt", "negative_prompt"} on success, or {"error": "..."} with a nonzero exit code
+"positive_prompt", "negative_prompt", "method"} (``method`` is ``generate``, ``edit`` or ``seed``,
+plus ``face_may_drift`` for ``seed``) on success, or {"error": "..."} with a nonzero exit code
 on failure.
 """
 from __future__ import annotations
@@ -33,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from profilegen import config, prompt  # noqa: E402
 from profilegen.backends import get_backend  # noqa: E402
-from profilegen.backends.base import BackendError, PromptSpec  # noqa: E402
+from profilegen.backends.base import BackendError, NotSupported, PromptSpec  # noqa: E402
 from profilegen.config import ConfigError  # noqa: E402
 
 try:
@@ -83,6 +92,20 @@ def _save_raw(data: bytes, fmt: str, out_path: Path) -> str:
     return str(out_path)
 
 
+def _reference_png(path: str) -> bytes:
+    """The reference picture as PNG bytes: a GIF's first frame, anything else re-encoded."""
+    data = Path(path).read_bytes()
+    if not _HAS_PIL:
+        if data[:6] in (b"GIF87a", b"GIF89a"):
+            raise BackendError("a GIF reference image needs Pillow to extract its first frame")
+        return data
+    img = Image.open(io.BytesIO(data))
+    img.seek(0)
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def _workflow_checkpoint(cfg: dict) -> str | None:
     """Checkpoint name the configured ComfyUI workflow loads, so prompt.build() can add the
     tags a Pony-family model needs. Unreadable or absent workflow -> None (the backend's own
@@ -108,15 +131,39 @@ def main() -> int:
     parser.add_argument("--height", type=int, default=1024)
     parser.add_argument("--workflow", help="override comfyui_workflow path (e.g. a freshly authored one)")
     parser.add_argument("--style-preset", help="optional short style clause, e.g. 'anime style'")
+    parser.add_argument("--costume", help="outfit description: generate the persona wearing this")
+    parser.add_argument(
+        "--reference-image",
+        help="the persona's base still; with --costume, edited so the face stays identical",
+    )
+    parser.add_argument("--edit-workflow", help="override comfyui_edit_workflow path")
     args = parser.parse_args()
+    if args.reference_image and not args.costume:
+        parser.error("--reference-image is only used with --costume")
 
     try:
         raw_positive = _read_text(args.prompt_file)
         raw_negative = _read_text(args.negative_file)
 
-        cfg = config.resolve(args.backend, {"comfyui_workflow": args.workflow})
+        cfg = config.resolve(
+            args.backend,
+            {"comfyui_workflow": args.workflow, "comfyui_edit_workflow": args.edit_workflow},
+        )
         backend_cls = get_backend(args.backend)
         backend = backend_cls(cfg)
+
+        method = "generate"
+        source = None
+        if args.costume:
+            if args.reference_image and getattr(backend, "supports_edit", False):
+                method = "edit"
+                source = _reference_png(args.reference_image)
+                raw_positive = prompt.costume_edit_instruction(args.costume)
+            else:
+                method = "seed"
+                raw_positive = ", ".join(
+                    t for t in (raw_positive, f"wearing {args.costume.strip()}") if t
+                )
 
         positive, negative = prompt.build(
             raw_positive,
@@ -124,7 +171,7 @@ def main() -> int:
             nsfw=args.nsfw,
             style_preset=args.style_preset,
             backend=args.backend,
-            checkpoint=_workflow_checkpoint(cfg) if args.backend == "comfyui" else None,
+            checkpoint=_workflow_checkpoint(cfg) if (args.backend == "comfyui" and method != "edit") else None,
         )
 
         spec = PromptSpec(
@@ -134,9 +181,10 @@ def main() -> int:
             seed=args.seed,
             width=args.width,
             height=args.height,
+            source_image=source,
         )
 
-        result = backend.generate_image(spec)
+        result = backend.edit_image(spec) if method == "edit" else backend.generate_image(spec)
 
         out_path = Path(args.out)
         if _HAS_PIL:
@@ -159,11 +207,13 @@ def main() -> int:
                     "height": final_height,
                     "positive_prompt": positive,
                     "negative_prompt": negative,
+                    "method": method,
+                    **({"face_may_drift": True} if method == "seed" else {}),
                 }
             )
         )
         return 0
-    except (BackendError, ConfigError) as e:
+    except (BackendError, ConfigError, NotSupported, OSError) as e:
         print(json.dumps({"error": str(e)}))
         return 1
 

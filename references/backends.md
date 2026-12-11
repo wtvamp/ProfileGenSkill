@@ -26,6 +26,7 @@ xAI Images API.
 |---|---|---|
 | `xai_api_key` | `XAI_API_KEY` | required |
 | `xai_image_model` | `XAI_IMAGE_MODEL` | `grok-2-image` |
+| `xai_image_edit_model` | `XAI_IMAGE_EDIT_MODEL` | `grok-imagine-image` (costume edits) |
 
 Request: `POST https://api.x.ai/v1/images/generations` with `{model, prompt, n: 1,
 response_format: "b64_json"}`. This backend does not send `--width`/`--height` or a negative
@@ -94,8 +95,21 @@ Fully generic — points at your own ComfyUI server and an exported API-format w
 | `comfyui_url` | `COMFYUI_URL` | required |
 | `comfyui_workflow` | `COMFYUI_WORKFLOW` | required (path to workflow JSON) |
 | `comfyui_gif_workflow` | `COMFYUI_GIF_WORKFLOW` | optional (enables native GIF) |
+| `comfyui_edit_workflow` | `COMFYUI_EDIT_WORKFLOW` | optional (enables costume edits; start from `assets/comfyui-workflow-kontext-edit-facelock.json`, or `...-kontext-edit.json` without ReActor) |
 | `comfyui_timeout_s` | `COMFYUI_TIMEOUT_S` | `600` |
 | `comfyui_client_id` | `COMFYUI_CLIENT_ID` | random UUID per run |
+
+## Image editing (costumes)
+
+Costumes keep the face by editing the persona's base still (`generate_image.py --costume ... --reference-image ...`, see `references/costumes.md`). Support by backend:
+
+| Backend | Edit | How |
+|---|---|---|
+| `chatgpt` | yes | `POST /v1/images/edits`, multipart, the still as `image` |
+| `grok` | yes | `POST https://api.x.ai/v1/images/edits`, JSON, the still as a base64 data URI in `image.url` (model `xai_image_edit_model`) |
+| `comfyui` | with `comfyui_edit_workflow` | the edit workflow runs with the still uploaded into its "ProfileGen Source Still" `LoadImage` |
+| `grok-cli` | no | falls back to the base seed plus the outfit in the prompt; reports `face_may_drift: true` |
+| `mock` | yes | placeholder picture, for tests |
 
 ## Mock (`--backend mock`)
 

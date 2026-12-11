@@ -138,6 +138,12 @@ settings* also matter here, independent of the prompt text:
   short (a few seconds) — this is a profile picture animation, not a video, and shorter/subtler
   is the goal.
 
+## Costume edit workflow (Flux Kontext)
+
+Costumes use an image-edit workflow (`comfyui_edit_workflow`). `assets/comfyui-workflow-kontext-edit.json` is a working template: `UNETLoader` (Kontext dev) + `DualCLIPLoader` (clip_l + t5xxl, type `flux`) + `VAELoader`, the source still in a `LoadImage` titled **"ProfileGen Source Still"**, `FluxKontextImageScale` → `VAEEncode` → `ReferenceLatent` on the **"ProfileGen Positive"** conditioning → `FluxGuidance` (~2.5) → `KSampler` (cfg 1.0, euler/simple, ~20 steps, denoise 1.0, the encoded source as latent). The negative is a **"ProfileGen Negative"** `CLIPTextEncode` run through `ConditioningZeroOut`: Kontext dev ignores it at cfg 1, but `inject()` needs a text node to write to. There is no `EmptyLatentImage`, so output size follows the source. Copy the template, swap the loader filenames for ones the inventory lists, and keep the titles.
+
+`assets/comfyui-workflow-kontext-edit-facelock.json` is the same graph plus a `ReActorFaceSwap` node between `VAEDecode` and `SaveImage` (`input_image` = the decoded edit, `source_image` = the "ProfileGen Source Still", `inswapper_128.onnx`, retinaface, CodeFormer restore at 0.5). Prefer it whenever ReActor is installed: it puts the original face back after the outfit change.
+
 ## After writing the file(s)
 
 Report back: the file path(s) you wrote, the checkpoint you used, any LoRAs picked (with a

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI: flip a persona's stored display preferences (image/name/autostart/follow_cwd/variant) in place.
+"""CLI: flip a persona's stored display preferences (image/name/autostart/follow_cwd/variant/costume) in place.
 
 Discovers personas the same way show_profile.py does (via the profile-gen marker blocks of the
 nearest CLAUDE.md at or above <root> that has any) and edits whichever markdown file that persona's content actually lives in --
@@ -18,6 +18,14 @@ profile -- one that knows nothing of variants -- shows the same picture. Switchi
 the persona has no picture for is refused rather than silently ignored, so `/display-profile nsfw
 on` against a persona with no NSFW picture says so.
 
+--costume <query>|random|default picks which outfit is worn (see profilegen/costumes.py): a name or
+any natural-language description, matched against each costume's name and description. A match
+that isn't unambiguous is refused with the candidates listed, so the caller can choose by meaning
+and run again with the exact name. Switching costume never changes the variant: a costume with no
+picture for the active variant is refused, and `random` only picks among those that have one.
+--costume-shuffle on|off sets whether the SessionStart hook puts on a random costume each session.
+--list-costumes prints the catalog and changes nothing.
+
 A persona written before a flag existed simply has it appended to its display: block. Prints one
 JSON object per persona changed: {"slug", "markdown_path", "display": {...}}, or
 {"error": "..."} (nonzero exit) if nothing was found to change.
@@ -25,52 +33,65 @@ JSON object per persona changed: {"slug", "markdown_path", "display": {...}}, or
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from profilegen import discovery, frontmatter, storage, variants  # noqa: E402
+from profilegen import costumes, discovery, variants  # noqa: E402
 
 
-def _fail(message: str) -> None:
-    print(json.dumps({"error": message}))
+def _fail(message: str, **extra) -> None:
+    print(json.dumps({"error": message, **extra}))
     sys.exit(1)
 
 
-def _twins(personas: list) -> list:
-    """`.claude/PERSONA.MD` files that describe a persona already in `personas`.
+def _onoff(value: str | None) -> bool | None:
+    return (value == "on") if value else None
 
-    Some companion apps read their persona from `.claude/PERSONA.MD`, a file the CLAUDE.md marker block
-    knows nothing about -- so one persona can live in two files and a toggle of the marked one
-    leaves the one the app reads showing the old picture. A twin is matched by name, and only
-    when it is a different file from one already being edited.
-    """
-    seen = {p.markdown_path.resolve() for p in personas}
-    twins = []
-    for persona in personas:
-        if persona.embedded:
-            continue
-        directory = persona.root / ".claude"
-        try:
-            candidates = [c for c in directory.iterdir() if c.name.lower() == "persona.md"]
-        except OSError:
-            continue
-        for candidate in candidates:
-            if candidate.resolve() in seen:
-                continue
-            fields = discovery._load_markdown_fields(candidate)
-            if not fields or fields.get("name") != persona.fields.get("name"):
-                continue
-            seen.add(candidate.resolve())
-            twins.append(
-                discovery.DiscoveredPersona(
-                    fields.get("slug") or persona.slug, fields, candidate,
-                    embedded=False, root=persona.root,
+
+def _target(persona, args) -> tuple[str | None, str | None]:
+    """The (costume, variant) to store for ``persona``, or (None, None) when neither changes.
+    Exits with an error when the request can't be honoured."""
+    fields = persona.fields
+    cat = costumes.catalog(fields, persona.root)
+    current_costume = costumes.current(fields)
+    if current_costume not in cat:
+        current_costume = costumes.DEFAULT
+    current_variant = variants.stored_variant(fields)
+
+    variant = None
+    if args.variant:
+        variant = variants.other(current_variant) if args.variant == "toggle" else args.variant
+    active_variant = variant or current_variant
+
+    costume = None
+    if args.costume:
+        query = args.costume.strip()
+        if query.lower() == costumes.RANDOM:
+            costume = costumes.pick_random(cat, active_variant, current_costume)
+            if costume is None:
+                _fail(f"{persona.slug} has no costume with a {active_variant} picture")
+        elif costumes.normalize_name(query) == costumes.DEFAULT:
+            costume = costumes.DEFAULT
+        else:
+            found = costumes.match(query, cat, active_variant)
+            if found.name is None:
+                rows = [r for r in costumes.describe(cat) if r["name"] in found.candidates]
+                rows.sort(key=lambda r: found.candidates.index(r["name"]))
+                verdict = "matches more than one costume" if found.kind == "ambiguous" else "matches no costume"
+                _fail(
+                    f"{persona.slug}: '{query}' {verdict}; pick one by name",
+                    slug=persona.slug, match=found.kind, candidates=rows,
                 )
-            )
-    return twins
+            costume = found.name
+
+    target_costume = costume or current_costume
+    if (costume or variant) and not cat[target_costume].path(active_variant):
+        _fail(f"{persona.slug} {costumes.missing_reason(cat, fields, target_costume, active_variant)}")
+    return costume, variant
 
 
 def main() -> None:
@@ -98,12 +119,26 @@ def main() -> None:
         choices=["sfw", "nsfw", "toggle"],
         help="which picture to show: the SFW one, the NSFW one, or flip to the other",
     )
+    parser.add_argument(
+        "--costume",
+        help="which outfit to wear: a costume name or description, 'random', or 'default'",
+    )
+    parser.add_argument(
+        "--costume-shuffle",
+        choices=["on", "off"],
+        help="whether the SessionStart hook puts on a random costume every session",
+    )
+    parser.add_argument(
+        "--list-costumes", action="store_true", help="print each persona's costumes; changes nothing"
+    )
     args = parser.parse_args()
 
-    if all(v is None for v in (args.image, args.name, args.autostart, args.follow_cwd, args.variant)):
+    changes = (args.image, args.name, args.autostart, args.follow_cwd, args.variant, args.costume,
+               args.costume_shuffle)
+    if not args.list_costumes and all(v is None for v in changes):
         _fail(
-            "nothing to do: pass --image, --name, --autostart and/or --follow-cwd as on|off, "
-            "and/or --variant as sfw|nsfw|toggle"
+            "nothing to do: pass --image, --name, --autostart, --follow-cwd and/or --costume-shuffle "
+            "as on|off, --variant as sfw|nsfw|toggle, --costume NAME|random|default, or --list-costumes"
         )
         return
 
@@ -116,92 +151,58 @@ def main() -> None:
         _fail("no persona found (is CLAUDE.md missing a profile-gen block, or --slug wrong?)")
         return
 
-    personas = [*personas, *_twins(personas)]
+    if args.list_costumes:
+        for persona in personas:
+            cat = costumes.catalog(persona.fields, persona.root)
+            current_costume = costumes.current(persona.fields)
+            print(json.dumps({
+                "slug": persona.slug,
+                "costume": current_costume if current_costume in cat else costumes.DEFAULT,
+                "variant": variants.stored_variant(persona.fields),
+                "costume_shuffle": costumes.shuffle_enabled(persona.fields),
+                "costumes": costumes.describe(cat, current_costume),
+            }))
+        return
 
-    image = (args.image == "on") if args.image else None
-    name = (args.name == "on") if args.name else None
-    autostart = (args.autostart == "on") if args.autostart else None
-    follow_cwd = (args.follow_cwd == "on") if args.follow_cwd else None
+    flags = {
+        key: value
+        for key, value in (
+            ("image", _onoff(args.image)),
+            ("name", _onoff(args.name)),
+            ("autostart", _onoff(args.autostart)),
+            ("follow_cwd", _onoff(args.follow_cwd)),
+            ("costume_shuffle", _onoff(args.costume_shuffle)),
+        )
+        if value is not None
+    }
+
+    # Decide every persona's target before writing any, so a refusal leaves nothing half-done.
+    plans = [(persona, *_target(persona, args)) for persona in personas]
 
     results = []
-    for persona in personas:
-        variant = None
-        if args.variant:
-            current = variants.stored_variant(persona.fields)
-            variant = variants.other(current) if args.variant == "toggle" else args.variant
-            if not variants.has(persona.fields, variant):
-                _fail(f"{persona.slug} {variants.missing_reason(persona.fields, variant)}")
-                return
-
-        try:
-            text = persona.markdown_path.read_text(encoding="utf-8")
-        except OSError as e:
-            _fail(f"could not read {persona.markdown_path}: {e}")
-            return
-
-        region = None
-        if persona.embedded:
-            region = frontmatter.block_span(text, persona.slug)
-            if region is None:
-                _fail(f"could not locate marker block for slug {persona.slug}")
-                return
-
-        try:
-            new_text = frontmatter.set_display_flags(
-                text,
-                image=image,
-                name=name,
-                autostart=autostart,
-                variant=variant,
-                follow_cwd=follow_cwd,
-                region=region,
-            )
-            if variant is not None:
-                # Move `image:` (and the body's picture) onto the selected variant, so a reader
-                # that only knows `image:` shows the same picture show_profile.py does.
-                available = variants.paths(persona.fields)
-                migrate_sfw = None
-                if (
-                    variants.SFW in available
-                    and variants.NSFW in available
-                    and not persona.fields.get("image_sfw")
-                ):
-                    migrate_sfw = available[variants.SFW]
-                if persona.embedded:
-                    region = frontmatter.block_span(new_text, persona.slug)
-                # Body links are matched in both forms: file-relative is what's written now, and
-                # root-relative is what profiles written before that carry -- rewriting those
-                # repairs their broken markdown preview on the first switch.
-                known = (*available.values(), str(persona.fields.get("image") or ""))
-                new_text = frontmatter.set_active_image(
-                    new_text,
-                    available[variant],
-                    replaces=(
-                        *known,
-                        *(storage.markdown_link(persona.root, persona.markdown_path, p) for p in known),
-                    ),
-                    image_sfw=migrate_sfw,
-                    link=storage.markdown_link(persona.root, persona.markdown_path, available[variant]),
-                    region=region,
+    for persona, costume, variant in plans:
+        for target in (persona, *discovery.twins([persona])):
+            if target is not persona and target.markdown_path.resolve() in {
+                p.markdown_path.resolve() for p in personas
+            }:
+                continue
+            if target is not persona and persona.fields.get("costumes"):
+                # The twin knows nothing of the costume manifest; read it through the primary's.
+                target = dataclasses.replace(
+                    target, fields={**target.fields, "costumes": persona.fields["costumes"]}
                 )
-        except ValueError as e:
-            _fail(f"{persona.markdown_path}: {e}")
-            return
-
-        persona.markdown_path.write_text(new_text, encoding="utf-8")
-
-        if persona.embedded:
-            updated_fields = frontmatter.extract_embedded_block(new_text, persona.slug)
-        else:
-            updated_fields = frontmatter.extract_frontmatter(new_text)
-
-        results.append(
-            {
-                "slug": persona.slug,
-                "markdown_path": str(persona.markdown_path),
-                "display": (updated_fields or {}).get("display", {}),
-            }
-        )
+            try:
+                updated = costumes.apply(target, costume=costume, variant=variant, display_flags=flags)
+            except (OSError, ValueError) as e:
+                _fail(f"{target.markdown_path}: {e}")
+                return
+            results.append(
+                {
+                    "slug": target.slug,
+                    "markdown_path": str(target.markdown_path),
+                    "display": updated.get("display", {}),
+                }
+            )
 
     for result in results:
         print(json.dumps(result))

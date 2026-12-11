@@ -104,6 +104,22 @@ direction — see `references/prompting.md`.
 A profile written before this existed (one `image`, `nsfw: true`) still works: its single
 picture is treated as the NSFW variant, and it displays exactly as it always did.
 
+## Costumes
+
+A persona can wear costumes: the same person and face in different outfits. Each costume has a SFW picture, an NSFW picture, or both. New costumes are made by editing the persona's base picture with an image-edit model (Flux Kontext on ComfyUI, or the OpenAI/xAI edit endpoints), which is what keeps the face identical. A backend without editing (grok-cli) falls back to the base seed and warns that the face may drift.
+
+```
+/profile-gen --costume "pirate captain coat and tricorn hat" [--costume-name pirate] [--sfw-only|--nsfw-only|--both]
+/display-profile costume pirate                   # by name
+/display-profile costume the one with the hat     # by description; Claude picks when it's ambiguous
+/display-profile costume random                   # any costume that has the picture variant showing now
+/display-profile costume default                  # back to the base outfit
+/display-profile costume list
+/display-profile costume-shuffle on               # a random costume at the start of every session
+```
+
+Costume and variant are independent: `nsfw on|off` applies within the current costume, and switching costume never changes the variant, so an NSFW picture is never shown unasked. Costumes are catalogued in a JSON manifest beside the persona's assets, which the profile's `costumes:` key points to. See `references/costumes.md`.
+
 ## Output and asset placement
 
 `--root` is **required** on every `write_profile.py` call and must be an absolute path to your

@@ -150,6 +150,11 @@ class GrokCliBackend:
             },
         )
 
+    supports_edit = False
+
+    def edit_image(self, spec: PromptSpec) -> ImageResult:
+        raise NotSupported("grok CLI's /imagine takes no source image, so it cannot edit a picture")
+
     def generate_gif(self, spec: PromptSpec) -> ImageResult:
         if not self.supports_native_gif:
             raise NotSupported(

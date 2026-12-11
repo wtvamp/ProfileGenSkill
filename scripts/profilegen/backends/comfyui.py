@@ -188,6 +188,7 @@ class ComfyUIBackend:
     def __init__(self, cfg: dict[str, Any]):
         self.cfg = cfg
         self.supports_native_gif = bool(cfg.get("comfyui_gif_workflow"))
+        self.supports_edit = bool(cfg.get("comfyui_edit_workflow"))
 
     def validate(self, cfg: dict[str, Any]) -> list[str]:
         errors = []
@@ -300,6 +301,16 @@ class ComfyUIBackend:
 
     def generate_image(self, spec: PromptSpec) -> ImageResult:
         return self._run_workflow(self.cfg.get("comfyui_workflow"), spec, "images")
+
+    def edit_image(self, spec: PromptSpec) -> ImageResult:
+        """Run the image-edit workflow (e.g. Flux Kontext) on ``spec.source_image``: the same
+        person in new clothes. See references/comfyui-workflow-authoring.md for its titles."""
+        edit_workflow = self.cfg.get("comfyui_edit_workflow")
+        if not edit_workflow:
+            raise NotSupported("No comfyui_edit_workflow configured for this ComfyUI backend")
+        if not spec.source_image:
+            raise BackendError("edit_image needs a source image")
+        return self._run_workflow(edit_workflow, spec, "images")
 
     def generate_gif(self, spec: PromptSpec) -> ImageResult:
         gif_workflow = self.cfg.get("comfyui_gif_workflow")

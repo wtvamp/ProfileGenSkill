@@ -232,3 +232,37 @@ def discover_for_session(root: Path, agent_name: str | None = None) -> list[Disc
                 return [own]
         return []
     return discover_nearest(root)
+
+
+def twins(personas: list) -> list:
+    """`.claude/PERSONA.MD` files that describe a persona already in `personas`.
+
+    Some companion apps read their persona from `.claude/PERSONA.MD`, a file the CLAUDE.md marker block
+    knows nothing about -- so one persona can live in two files and a toggle of the marked one
+    leaves the one the app reads showing the old picture. A twin is matched by name, and only
+    when it is a different file from one already being edited.
+    """
+    seen = {p.markdown_path.resolve() for p in personas}
+    found = []
+    for persona in personas:
+        if persona.embedded:
+            continue
+        directory = persona.root / ".claude"
+        try:
+            candidates = [c for c in directory.iterdir() if c.name.lower() == "persona.md"]
+        except OSError:
+            continue
+        for candidate in candidates:
+            if candidate.resolve() in seen:
+                continue
+            fields = _load_markdown_fields(candidate)
+            if not fields or fields.get("name") != persona.fields.get("name"):
+                continue
+            seen.add(candidate.resolve())
+            found.append(
+                DiscoveredPersona(
+                    fields.get("slug") or persona.slug, fields, candidate,
+                    embedded=False, root=persona.root,
+                )
+            )
+    return found

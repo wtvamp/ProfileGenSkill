@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://profile-gen.local/costumes.schema.json",
+  "title": "profile-gen costume manifest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "costumes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "base": {
+      "type": "object",
+      "properties": {
+        "image_sfw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_nsfw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "still_sfw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "still_nsfw": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "costumes": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+        "not": {
+          "enum": [
+            "default",
+            "random",
+            "off",
+            "none",
+            "list"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "image_sfw"
+            ],
+            "properties": {
+              "image_sfw": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "required": [
+              "image_nsfw"
+            ],
+            "properties": {
+              "image_nsfw": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "image_sfw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_nsfw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "still_sfw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "still_nsfw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seed": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "edit",
+              "seed",
+              null
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

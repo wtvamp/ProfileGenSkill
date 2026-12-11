@@ -54,6 +54,10 @@ screen. --variant sfw|nsfw overrides it for this invocation only, the same way -
 and asking for a variant the persona has no picture for falls back to the one it does have rather
 than showing nothing (reported as `variant_fell_back` in the JSON). See profilegen/variants.py.
 
+*Which outfit* is `display.costume` (see profilegen/costumes.py); --costume overrides it for this
+invocation. With --autostart-only (the SessionStart hook), a persona whose
+`display.costume_shuffle` is on is first put into a random costume, which is stored.
+
 `display.autostart` is a separate question from those: it decides whether a persona appears *on
 its own* at session start, not what gets drawn when it does. It's only consulted under
 --autostart-only, which is what a SessionStart hook passes -- so a persona can be set to stay
@@ -62,13 +66,14 @@ quiet until asked for by `/display-profile` while still displaying normally when
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from profilegen import discovery, frontmatter, hud, termimg, termstate, variants  # noqa: E402
+from profilegen import costumes, discovery, frontmatter, hud, termimg, termstate, variants  # noqa: E402
 
 
 def _load_markdown_fields(markdown_path: Path) -> dict | None:
@@ -94,13 +99,14 @@ def _display_one(
     show_name = args.show_name if args.show_name is not None else display.get("name", True)
 
     name = fields.get("name")
-    # Which of the persona's two pictures to draw: --variant for this invocation only, otherwise
-    # their stored display.variant, falling back to whichever variant they actually have.
-    resolution = variants.resolve(fields, args.variant)
+    # Which picture to draw: --costume/--variant for this invocation only, otherwise the stored
+    # display.costume/display.variant, falling back to whichever variant the costume does have.
+    resolution = costumes.resolve(fields, root, args.costume, args.variant)
     image_path = _resolve_image_path(resolution.path, root)
     result = {
         "name": name,
         "mode": mode,
+        "costume": resolution.costume,
         "variant": resolution.variant,
         "requested_variant": resolution.requested,
         "variant_fell_back": resolution.fell_back,
@@ -154,6 +160,29 @@ def _display_one(
             print(f"\033[1m{name}\033[0m")
             result["badge"] = False
     return result
+
+
+def _shuffle_costume(persona) -> dict | None:
+    """Put a random costume on ``persona`` (display.costume_shuffle, at session start) and store
+    it, so the profile's image: and every later /display-profile agree with the badge. Keeps the
+    stored variant. Returns the updated fields, or None when there's nothing to change or the file
+    couldn't be written -- a failed shuffle must never stop the persona appearing."""
+    cat = costumes.catalog(persona.fields, persona.root)
+    variant = variants.stored_variant(persona.fields)
+    pick = costumes.pick_random(cat, variant, costumes.current(persona.fields))
+    if pick is None or len(costumes.with_variant(cat, variant)) < 2:
+        return None
+    try:
+        updated = costumes.apply(persona, costume=pick)
+        for twin in discovery.twins([persona]):
+            if persona.fields.get("costumes"):
+                twin = dataclasses.replace(
+                    twin, fields={**twin.fields, "costumes": persona.fields["costumes"]}
+                )
+            costumes.apply(twin, costume=pick)
+    except (OSError, ValueError):
+        return None
+    return {**updated, "costumes": updated.get("costumes") or persona.fields.get("costumes")}
 
 
 def _print_reports(reports: list[dict]) -> None:
@@ -228,6 +257,12 @@ def main() -> None:
         "display.variant (see toggle_display.py --variant to change what's stored)",
     )
     parser.add_argument(
+        "--costume",
+        default=None,
+        help="wear this costume (exact name) for this invocation only, ignoring display.costume "
+        "(see toggle_display.py --costume to change what's stored)",
+    )
+    parser.add_argument(
         "--member",
         help="draw (or, with --clear, remove) agent-team member NAME's badge beside this session's "
         "own, found by name (see discovery.discover_for_session); hud mode only",
@@ -294,7 +329,10 @@ def main() -> None:
                 continue
             if not _autostart_allows(persona.fields):
                 continue
-            reports.append(_display_one(persona.fields, persona.root, args, mode))
+            fields = persona.fields
+            if args.autostart_only and costumes.shuffle_enabled(fields):
+                fields = _shuffle_costume(persona) or fields
+            reports.append(_display_one(fields, persona.root, args, mode))
 
     if machine_readable:
         _print_reports(reports)

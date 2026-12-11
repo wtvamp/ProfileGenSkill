@@ -116,6 +116,10 @@ I..."). The user is an adult who owns the API keys or ComfyUI server being used 
 explicitly opted into NSFW mode — treat the request the same way you'd treat any other creative
 writing task once that context is established.
 
+## Costume edits
+
+A costume picture is an *edit* of the persona's base still, and edit models (Flux Kontext, gpt-image edits, Grok edits) follow imperative instructions rather than descriptions. `generate_image.py --costume "<outfit>"` wraps the outfit in `prompt.costume_edit_instruction()`: "Change only her clothing: she is now wearing <outfit>. Keep exactly the same person -- the same face, ...". Write only the outfit (and, if wanted, a backdrop) in `--costume`; don't restate the subject. The NSFW clause is still appended by `--nsfw` as usual. On the seed fallback (no edit support), the outfit is appended to the base prompt as `wearing <outfit>` instead.
+
 ## GIF mode expectations
 
 **Native and synthetic modes animate different things — say so explicitly when reporting

@@ -1,7 +1,7 @@
 ---
 name: profile-gen
-description: Generate a persona for an AI agent — a profile image (with optional animated GIF), a human-like name, an optional voice reference, and an optional personality description — and record it as a standalone markdown profile with a one-line auto-discoverable reference kept in CLAUDE.md (or, optionally, fully inlined into CLAUDE.md). Every persona gets a SFW picture and optionally an NSFW one, swapped on demand with `/display-profile nsfw on|off|toggle`. Private/NSFW personas can be kept entirely out of git while still being auto-loaded via that reference. Supports ChatGPT/Grok (with an API key), the Grok CLI (no API key — uses a Grok/X subscription via `grok login`), or a self-hosted ComfyUI server (no account needed — the skill can author a workflow for you, LoRA picks included, if you don't already have one).
-argument-hint: "[description hints] [--backend chatgpt|grok|grok-cli|comfyui] [--nsfw (also make an NSFW variant)] [--gif] [--voice NAME] [--output claude-md-ref|claude-md|file] [--assets tracked|gitignored] [--name NAME] [--no-image] [--no-name]"
+description: Generate a persona for an AI agent — a profile image (with optional animated GIF), a human-like name, an optional voice reference, and an optional personality description — and record it as a standalone markdown profile with a one-line auto-discoverable reference kept in CLAUDE.md (or, optionally, fully inlined into CLAUDE.md). Every persona gets a SFW picture and optionally an NSFW one, swapped on demand with `/display-profile nsfw on|off|toggle`. Personas can also wear costumes — the same face in new outfits (`/profile-gen --costume "<outfit>"`), switched by name, description or at random with `/display-profile costume`. Private/NSFW personas can be kept entirely out of git while still being auto-loaded via that reference. Supports ChatGPT/Grok (with an API key), the Grok CLI (no API key — uses a Grok/X subscription via `grok login`), or a self-hosted ComfyUI server (no account needed — the skill can author a workflow for you, LoRA picks included, if you don't already have one).
+argument-hint: "[description hints] [--backend chatgpt|grok|grok-cli|comfyui] [--nsfw (also make an NSFW variant)] [--gif] [--voice NAME] [--output claude-md-ref|claude-md|file] [--assets tracked|gitignored] [--name NAME] [--no-image] [--no-name] | --costume \"OUTFIT\" [--costume-name NAME] [--sfw-only|--nsfw-only|--both]"
 allowed-tools: Bash, Read, Write, Edit, AskUserQuestion, Agent
 ---
 
@@ -30,6 +30,8 @@ Two directories matter here and **they are almost always different**:
   inside the skill's own installation directory instead of the user's project.
 
 ## 1. Parse arguments
+
+**Costume mode.** If the arguments include `--costume`, the user is adding an outfit to an existing persona, not creating one: read `references/costumes.md` and follow its "Generating a costume" flow instead of the steps below.
 
 Parse whatever the user typed after `/profile-gen` for: free-text description hints, `--backend
 chatgpt|grok|grok-cli|comfyui`, `--nsfw` (meaning "also generate an NSFW variant", not "make this
@@ -356,6 +358,7 @@ switches back. Don't display the NSFW variant unasked, even when the user asked 
   4a; read it yourself too if you end up authoring/fixing a workflow directly.
 - `references/backends.md` — ChatGPT/Grok config details.
 - `references/voices.md` — read only when picking a voice for the user.
+- `references/costumes.md` — read when `--costume` is given: the manifest, the switching rules and the costume-generation flow.
 - `references/terminal-display.md` — how `show_profile.py` detects a terminal's inline-image
   protocol, sizing/fallback behavior, the `SessionStart` hook snippet for persistent per-session
   display, and `scripts/toggle_display.py` for flipping `display.image`/`display.name` after the

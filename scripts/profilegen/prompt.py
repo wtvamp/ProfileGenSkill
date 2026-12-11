@@ -140,6 +140,28 @@ def build(
     return final_positive, final_negative
 
 
+# Instruction phrasing for an image-edit model (Flux Kontext, gpt-image edits, Grok edits): these
+# models follow imperative "change X, keep Y" instructions, and the "keep" list is what holds the
+# face steady. A description-style prompt ("a woman wearing ...") invites a fresh composition.
+COSTUME_EDIT_TEMPLATE = (
+    "Change only her clothing: she is now wearing {outfit}. Keep exactly the same person -- the "
+    "same face, facial features, skin tone, hairstyle and hair color, expression, head pose, "
+    "camera framing and lighting. Photographic head-and-shoulders portrait"
+)
+
+# Substring that marks a prompt as already being a costume-edit instruction.
+_COSTUME_EDIT_MARKER = "keep exactly the same person"
+
+
+def costume_edit_instruction(outfit: str) -> str:
+    """Wrap a costume description in the edit instruction that keeps the face. A prompt that is
+    already an edit instruction is returned unchanged, so re-generation doesn't nest it."""
+    text = (outfit or "").strip().rstrip(".")
+    if _COSTUME_EDIT_MARKER in text.lower():
+        return text
+    return COSTUME_EDIT_TEMPLATE.format(outfit=text)
+
+
 def checkpoint_from_workflow(workflow: dict) -> str | None:
     """Return the checkpoint name an API-format ComfyUI workflow loads (the first
     ``ckpt_name`` input found), or None -- e.g. a Wan/LTX video workflow built on UNETLoader."""

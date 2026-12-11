@@ -80,6 +80,7 @@ def _render_raw_png(spec: PromptSpec) -> bytes:
 class MockBackend:
     name = "mock"
     supports_native_gif = False
+    supports_edit = True
 
     def __init__(self, cfg: dict[str, Any]):
         self.cfg = cfg
@@ -115,3 +116,12 @@ class MockBackend:
 
     def generate_gif(self, spec: PromptSpec) -> ImageResult:
         raise NotSupported("Mock backend does not support native GIF generation")
+
+    def edit_image(self, spec: PromptSpec) -> ImageResult:
+        """A placeholder edit: a fresh mock picture, tagged as an edit of a source of N bytes."""
+        if not spec.source_image:
+            raise NotSupported("Mock edit_image needs a source image")
+        result = self.generate_image(spec)
+        result.model = "mock-edit-v1"
+        result.raw_meta["source_bytes"] = len(spec.source_image)
+        return result

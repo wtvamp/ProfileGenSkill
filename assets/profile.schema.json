@@ -11,6 +11,7 @@
     "image": { "type": "string", "minLength": 1 },
     "image_sfw": { "type": ["string", "null"] },
     "image_nsfw": { "type": ["string", "null"] },
+    "costumes": { "type": ["string", "null"], "description": "root-relative path to the costume manifest (costumes.schema.json)" },
     "voice": { "type": ["string", "null"] },
     "personality": { "type": ["string", "null"] },
     "nsfw": { "type": "boolean" },
@@ -21,7 +22,9 @@
         "name": { "type": "boolean" },
         "autostart": { "type": "boolean" },
         "follow_cwd": { "type": "boolean" },
-        "variant": { "type": "string", "enum": ["sfw", "nsfw"] }
+        "variant": { "type": "string", "enum": ["sfw", "nsfw"] },
+        "costume": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "costume_shuffle": { "type": "boolean" }
       },
       "additionalProperties": false
     },

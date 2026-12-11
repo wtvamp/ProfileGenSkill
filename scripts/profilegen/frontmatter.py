@@ -138,10 +138,13 @@ def set_display_flags(
     autostart: bool | None = None,
     variant: str | None = None,
     follow_cwd: bool | None = None,
+    costume: str | None = None,
+    costume_shuffle: bool | None = None,
     region: tuple[int, int] | None = None,
 ) -> str:
     """Set ``display.image``/``display.name``/``display.autostart``/``display.follow_cwd`` booleans, and/or the
-    ``display.variant`` string (``sfw``/``nsfw``), in place. Only the keys actually passed (not
+    ``display.variant`` string (``sfw``/``nsfw``), the ``display.costume`` name and the
+    ``display.costume_shuffle`` boolean, in place. Only the keys actually passed (not
     ``None``) are changed; passing none is a no-op.
 
     Works on the ``display:`` block as a block rather than matching a fixed key order, so it
@@ -164,6 +167,8 @@ def set_display_flags(
             ("autostart", autostart),
             ("variant", variant),
             ("follow_cwd", follow_cwd),
+            ("costume", costume),
+            ("costume_shuffle", costume_shuffle),
         )
         if value is not None
     }
@@ -258,3 +263,36 @@ def set_active_image(
 
     segment = _MD_IMAGE_RE.sub(_link, segment)
     return text[:start] + segment + text[end:]
+
+
+def set_top_level_key(
+    text: str,
+    key: str,
+    value: str,
+    *,
+    after: tuple[str, ...] = ("image_nsfw", "image_sfw", "image"),
+    region: tuple[int, int] | None = None,
+) -> str:
+    """Set the top-level string ``key: "value"`` in place, or insert it if it's missing.
+
+    A new key goes directly after the first of ``after`` the region has, which keeps related keys
+    together (``costumes:`` sits beside the picture keys). ``region`` confines the edit as for
+    ``set_display_flags``. Raises ``ValueError`` if the key is missing and none of ``after`` is
+    present either.
+    """
+    start, end = region if region is not None else (0, len(text))
+    segment = text[start:end]
+    line = f'{key}: "{value}"'
+
+    existing = re.compile(rf"^{re.escape(key)}:[ \t]*[^\n]*$", re.MULTILINE)
+    if existing.search(segment):
+        segment = existing.sub(lambda _m: line, segment, count=1)
+        return text[:start] + segment + text[end:]
+
+    for anchor in after:
+        anchor_re = re.compile(rf"^{re.escape(anchor)}:[ \t]*[^\n]*$", re.MULTILINE)
+        found = anchor_re.search(segment)
+        if found:
+            segment = segment[: found.end()] + "\n" + line + segment[found.end() :]
+            return text[:start] + segment + text[end:]
+    raise ValueError(f"no place to insert {key}: none of {', '.join(after)} found")

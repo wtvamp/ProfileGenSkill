@@ -48,6 +48,9 @@ class ImageResult:
 class ImageBackend(Protocol):
     name: str
     supports_native_gif: bool
+    # Whether edit_image() can restyle an existing picture (``spec.source_image``) -- what keeps a
+    # persona's face identical across costumes. Backends without it raise NotSupported.
+    supports_edit: bool
 
     def validate(self, cfg: dict[str, Any]) -> list[str]:
         """Return a list of human-readable config error strings (empty = OK)."""
@@ -58,4 +61,9 @@ class ImageBackend(Protocol):
 
     def generate_gif(self, spec: PromptSpec) -> ImageResult:
         """Raise NotSupported if supports_native_gif is False."""
+        ...
+
+    def edit_image(self, spec: PromptSpec) -> ImageResult:
+        """Edit ``spec.source_image`` as ``spec.positive`` instructs. Raise NotSupported if
+        supports_edit is False."""
         ...

@@ -67,6 +67,7 @@ def multipart_post(
     fields: dict[str, str],
     files: dict[str, tuple[str, bytes, str]],
     timeout: float = DEFAULT_TIMEOUT,
+    headers: dict[str, str] | None = None,
 ) -> dict:
     """POST multipart/form-data. ``files`` maps field name to (filename, bytes, content type)."""
     boundary = uuid.uuid4().hex
@@ -86,7 +87,7 @@ def multipart_post(
     req = urllib.request.Request(
         url,
         data=b"".join(parts),
-        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        headers={**(headers or {}), "Content-Type": f"multipart/form-data; boundary={boundary}"},
         method="POST",
     )
     with _urlopen(req, timeout) as resp:

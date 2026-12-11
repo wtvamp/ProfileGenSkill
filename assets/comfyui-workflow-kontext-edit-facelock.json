@@ -1,0 +1,17 @@
+{
+  "1": {"class_type": "UNETLoader", "_meta": {"title": "Kontext Model"}, "inputs": {"unet_name": "flux1-dev-kontext_fp8_scaled.safetensors", "weight_dtype": "default"}},
+  "2": {"class_type": "DualCLIPLoader", "_meta": {"title": "Text Encoders"}, "inputs": {"clip_name1": "clip_l.safetensors", "clip_name2": "t5xxl_fp8_e4m3fn_scaled.safetensors", "type": "flux"}},
+  "3": {"class_type": "VAELoader", "_meta": {"title": "VAE"}, "inputs": {"vae_name": "ae.safetensors"}},
+  "4": {"class_type": "LoadImage", "_meta": {"title": "ProfileGen Source Still"}, "inputs": {"image": "example.png"}},
+  "5": {"class_type": "FluxKontextImageScale", "_meta": {"title": "Kontext Scale"}, "inputs": {"image": ["4", 0]}},
+  "6": {"class_type": "VAEEncode", "_meta": {"title": "Encode Source"}, "inputs": {"pixels": ["5", 0], "vae": ["3", 0]}},
+  "7": {"class_type": "CLIPTextEncode", "_meta": {"title": "ProfileGen Positive"}, "inputs": {"text": "", "clip": ["2", 0]}},
+  "8": {"class_type": "ReferenceLatent", "_meta": {"title": "Reference Source"}, "inputs": {"conditioning": ["7", 0], "latent": ["6", 0]}},
+  "9": {"class_type": "FluxGuidance", "_meta": {"title": "Guidance"}, "inputs": {"conditioning": ["8", 0], "guidance": 2.5}},
+  "10": {"class_type": "CLIPTextEncode", "_meta": {"title": "ProfileGen Negative"}, "inputs": {"text": "", "clip": ["2", 0]}},
+  "11": {"class_type": "ConditioningZeroOut", "_meta": {"title": "Zero Negative"}, "inputs": {"conditioning": ["10", 0]}},
+  "12": {"class_type": "KSampler", "_meta": {"title": "Sampler"}, "inputs": {"model": ["1", 0], "seed": 0, "steps": 20, "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "positive": ["9", 0], "negative": ["11", 0], "latent_image": ["6", 0], "denoise": 1.0}},
+  "13": {"class_type": "VAEDecode", "_meta": {"title": "Decode"}, "inputs": {"samples": ["12", 0], "vae": ["3", 0]}},
+  "14": {"class_type": "SaveImage", "_meta": {"title": "ProfileGen Output"}, "inputs": {"images": ["15", 0], "filename_prefix": "profilegen-costume"}},
+  "15": {"class_type": "ReActorFaceSwap", "_meta": {"title": "Face Lock"}, "inputs": {"enabled": true, "input_image": ["13", 0], "source_image": ["4", 0], "swap_model": "inswapper_128.onnx", "facedetection": "retinaface_resnet50", "face_restore_model": "codeformer-v0.1.0.pth", "face_restore_visibility": 1.0, "codeformer_weight": 0.5, "detect_gender_input": "no", "detect_gender_source": "no", "input_faces_index": "0", "source_faces_index": "0", "console_log_level": 1}}
+}
