@@ -257,8 +257,10 @@ synthetic "living portrait" effect applied to the still image. These are not the
 script automatically adds a motion clause to the prompt to make sure of this, see
 `references/prompting.md`), while **synthetic mode only pans/zooms the camera over the static
 image** — the person doesn't move. Prints `{"path", "mode": "native"|"synthetic", "frames",
-"duration_ms"}` as JSON — tell the user plainly which one happened (don't call a synthetic GIF
+"duration_ms", "bytes", "shrunk"}` as JSON — tell the user plainly which one happened (don't call a synthetic GIF
 "animated" without qualifying that only the framing moves).
+
+Every GIF is capped at 15,000,000 bytes (`--max-bytes`), because viewers such as Orbweaver refuse GIFs over 16 MB: a larger one is re-encoded smaller, resolution first and then alternate frames, and `shrunk: true` says it happened. Don't save a backend's GIF any other way, or it skips the cap.
 
 **If this call errors** (e.g. ComfyUI rejects the workflow at generation time), do not silently
 retry with `--mode synthetic` and present the result as if that's what was always going to

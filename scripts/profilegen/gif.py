@@ -107,3 +107,63 @@ def square_crop_gif(data: bytes) -> tuple[bytes, int, int]:
         optimize=False,
     )
     return buf.getvalue(), n_frames, cropped_frames[0].size[0]
+
+
+# Persona GIFs are shown by viewers with hard size limits (Orbweaver refuses GIFs over 16 MB).
+# 15,000,000 bytes stays under 16 MB whether the viewer counts decimal or binary megabytes.
+MAX_GIF_BYTES = 15_000_000
+_MIN_SIDE = 256
+
+
+def _encode(frames: list, durations: list[int], loop: int) -> bytes:
+    buf = io.BytesIO()
+    pal = [f.convert("P", palette=Image.ADAPTIVE) for f in frames]
+    pal[0].save(
+        buf,
+        format="GIF",
+        save_all=True,
+        append_images=pal[1:],
+        duration=durations,
+        loop=loop,
+        optimize=True,
+    )
+    return buf.getvalue()
+
+
+def fit_gif(data: bytes, max_bytes: int = MAX_GIF_BYTES) -> tuple[bytes, dict]:
+    """Shrink an animated GIF until it is at most ``max_bytes``; a GIF already small enough is
+    returned untouched. Returns (gif_bytes, info) where info reports what changed: ``bytes``,
+    ``side``, ``frames`` and ``shrunk``.
+
+    Resolution goes first, in steps of 1/8 down to 256 px, keeping every frame so the motion
+    stays smooth. Only if that is not enough are alternate frames dropped, each survivor taking
+    the dropped frame's time so playback speed is unchanged, and the resolution ladder repeats.
+    Raises RuntimeError if even 256 px at a handful of frames does not fit.
+    """
+    if len(data) <= max_bytes:
+        return data, {"bytes": len(data), "shrunk": False}
+    if not _HAS_PIL:
+        raise RuntimeError("Pillow is required to shrink a GIF: pip install Pillow")
+
+    src = Image.open(io.BytesIO(data))
+    loop = src.info.get("loop", 0)
+    frames, durations = [], []
+    for i in range(getattr(src, "n_frames", 1)):
+        src.seek(i)
+        frames.append(src.convert("RGB"))
+        durations.append(src.info.get("duration", 80))
+    full_side = frames[0].size[0]
+
+    while True:
+        side = full_side
+        while side >= _MIN_SIDE:
+            size = (side, round(side * frames[0].size[1] / frames[0].size[0]))
+            scaled = frames if side == full_side else [f.resize(size, Image.LANCZOS) for f in frames]
+            out = _encode(scaled, durations, loop)
+            if len(out) <= max_bytes:
+                return out, {"bytes": len(out), "side": side, "frames": len(frames), "shrunk": True}
+            side = side - full_side // 8
+        if len(frames) <= 4:
+            raise RuntimeError(f"GIF cannot be shrunk under {max_bytes} bytes")
+        frames = frames[::2]
+        durations = [sum(durations[i : i + 2]) for i in range(0, len(durations), 2)][: len(frames)]

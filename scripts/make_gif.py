@@ -19,8 +19,12 @@ These are NOT equivalent in what actually moves:
   (blink, change expression, etc). Report this distinction to the user rather than implying
   synthetic GIFs show the person actually animating.
 
-Prints one JSON object to stdout: {"path", "mode": "native"|"synthetic", "frames", "duration_ms"}
-on success, or {"error": "..."} with a nonzero exit code on failure.
+Every GIF is capped at --max-bytes (default 15,000,000: viewers such as Orbweaver refuse GIFs over
+16 MB). A larger one is re-encoded smaller -- resolution first, then alternate frames -- by
+profilegen.gif.fit_gif().
+
+Prints one JSON object to stdout: {"path", "mode": "native"|"synthetic", "frames", "duration_ms",
+"bytes", "shrunk"} on success, or {"error": "..."} with a nonzero exit code on failure.
 """
 from __future__ import annotations
 
@@ -55,6 +59,13 @@ def main() -> int:
     parser.add_argument("--nsfw", action="store_true")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--gif-workflow", help="override comfyui_gif_workflow path (e.g. a freshly authored one)")
+    parser.add_argument(
+        "--max-bytes",
+        type=int,
+        default=gif.MAX_GIF_BYTES,
+        help="shrink the GIF (smaller frames first, then fewer) until it fits; default 15,000,000, "
+        "under Orbweaver's 16 MB limit",
+    )
     args = parser.parse_args()
 
     try:
@@ -100,6 +111,10 @@ def main() -> int:
                 except RuntimeError:
                     pass  # Pillow unavailable -- can't crop; ship the backend's raw output
 
+            fit = {"shrunk": False}
+            if result.format == "gif":
+                data, fit = gif.fit_gif(data, args.max_bytes)
+                frame_count = fit.get("frames", frame_count)
             out_path.write_bytes(data)
 
             print(
@@ -109,6 +124,8 @@ def main() -> int:
                         "mode": "native",
                         "frames": frame_count,
                         "duration_ms": None,
+                        "bytes": len(data),
+                        "shrunk": fit["shrunk"],
                     }
                 )
             )
@@ -119,6 +136,7 @@ def main() -> int:
         frames = 24
         duration_ms = 80
         gif_bytes = gif.synthesize_gif(png_bytes, frames=frames, duration_ms=duration_ms)
+        gif_bytes, fit = gif.fit_gif(gif_bytes, args.max_bytes)
         out_path.write_bytes(gif_bytes)
 
         print(
@@ -126,8 +144,10 @@ def main() -> int:
                 {
                     "path": str(out_path),
                     "mode": "synthetic",
-                    "frames": frames,
+                    "frames": fit.get("frames", frames),
                     "duration_ms": duration_ms,
+                    "bytes": len(gif_bytes),
+                    "shrunk": fit["shrunk"],
                 }
             )
         )
