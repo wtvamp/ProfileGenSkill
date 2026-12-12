@@ -14,7 +14,6 @@ _KEYS = {
     "comfyui_workflow": "COMFYUI_WORKFLOW",
     "comfyui_gif_workflow": "COMFYUI_GIF_WORKFLOW",
     "comfyui_edit_workflow": "COMFYUI_EDIT_WORKFLOW",
-    "comfyui_timeout_s": "COMFYUI_TIMEOUT_S",
     "comfyui_client_id": "COMFYUI_CLIENT_ID",
     "openai_base_url": "OPENAI_BASE_URL",
     "openai_image_model": "OPENAI_IMAGE_MODEL",
@@ -28,7 +27,7 @@ _KEYS = {
     "style_preset": "PROFILEGEN_STYLE_PRESET",
 }
 
-_INT_KEYS = {"comfyui_timeout_s", "grok_cli_timeout_s"}
+_INT_KEYS = {"grok_cli_timeout_s"}
 
 
 class ConfigError(Exception):

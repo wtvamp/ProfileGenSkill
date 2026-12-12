@@ -172,6 +172,67 @@ def inject(
     return wf, resolved
 
 
+POLL_INTERVAL_S = 1.5
+# How many polls in a row may find the prompt in neither /history nor /queue before it counts
+# as lost. ComfyUI moves a finished prompt from the queue to the history non-atomically, so a
+# single miss is a race, not a loss.
+_LOST_AFTER_MISSES = 3
+
+
+def _queued_ids(queue: dict) -> set[str]:
+    """Prompt ids in ComfyUI's /queue response: each running/pending item is a list whose
+    second element is the prompt id."""
+    ids: set[str] = set()
+    for key in ("queue_running", "queue_pending"):
+        for item in queue.get(key) or []:
+            if isinstance(item, (list, tuple)) and len(item) > 1:
+                ids.add(str(item[1]))
+    return ids
+
+
+def wait_for_history(url: str, prompt_id: str, sleep=time.sleep) -> dict:
+    """Wait for ``prompt_id`` to finish and return its /history entry.
+
+    There is deliberately no deadline: video workflows, model swaps on a shared GPU and a busy
+    queue can each take far longer than any fixed limit, and a limit only ever threw away work
+    the server went on to finish. The wait ends when the prompt
+    - appears in /history (returned; an execution error there is raised with ComfyUI's message),
+    - or is lost: the server answers but has the prompt in neither /history nor /queue for
+      several polls running (e.g. ComfyUI restarted mid-run).
+    A server that stops answering is retried, not abandoned: the prompt may still finish.
+    """
+    misses = 0
+    while True:
+        try:
+            hist = http.get_json(f"{url}/history/{prompt_id}")
+            if prompt_id in hist:
+                entry = hist[prompt_id]
+                status = entry.get("status") or {}
+                if status.get("status_str") == "error":
+                    details = [
+                        m[1].get("exception_message", "")
+                        for m in status.get("messages") or []
+                        if isinstance(m, (list, tuple)) and len(m) > 1 and m[0] == "execution_error"
+                    ]
+                    raise BackendError(
+                        f"ComfyUI prompt {prompt_id} failed: {'; '.join(d for d in details if d) or status}"
+                    )
+                return entry
+            if prompt_id in _queued_ids(http.get_json(f"{url}/queue")):
+                misses = 0
+            else:
+                misses += 1
+                if misses >= _LOST_AFTER_MISSES:
+                    raise BackendError(
+                        f"ComfyUI prompt {prompt_id} is in neither the queue nor the history "
+                        "(the server restarted, or the queue was cleared)"
+                    )
+        except BackendError as e:
+            if not str(e).startswith(("Connection error", "HTTP 5")):
+                raise
+        sleep(POLL_INTERVAL_S)
+
+
 def _load_workflow(path: str) -> dict:
     p = Path(path)
     if not p.exists():
@@ -242,19 +303,7 @@ class ComfyUIBackend:
         if not prompt_id:
             raise BackendError(f"ComfyUI did not return a prompt_id: {resp}")
 
-        timeout_s = cfg.get("comfyui_timeout_s") or 600
-        deadline = time.monotonic() + timeout_s
-        history = None
-        while time.monotonic() < deadline:
-            hist_resp = http.get_json(f"{url}/history/{prompt_id}")
-            if prompt_id in hist_resp:
-                history = hist_resp[prompt_id]
-                break
-            time.sleep(1.5)
-        if history is None:
-            raise BackendError(
-                f"Timed out after {timeout_s}s waiting for ComfyUI prompt {prompt_id} to complete"
-            )
+        history = wait_for_history(url, prompt_id)
 
         outputs = history.get("outputs", {})
         entry = None

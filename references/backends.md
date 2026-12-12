@@ -96,8 +96,9 @@ Fully generic — points at your own ComfyUI server and an exported API-format w
 | `comfyui_workflow` | `COMFYUI_WORKFLOW` | required (path to workflow JSON) |
 | `comfyui_gif_workflow` | `COMFYUI_GIF_WORKFLOW` | optional (enables native GIF) |
 | `comfyui_edit_workflow` | `COMFYUI_EDIT_WORKFLOW` | optional (enables costume edits; start from `assets/comfyui-workflow-kontext-edit-facelock.json`, or `...-kontext-edit.json` without ReActor; for NSFW costume pictures use `...-klein-edit-nsfw-facelock.json`, since Kontext refuses nudity) |
-| `comfyui_timeout_s` | `COMFYUI_TIMEOUT_S` | `600` |
 | `comfyui_client_id` | `COMFYUI_CLIENT_ID` | random UUID per run |
+
+There is no time limit on a ComfyUI job: the backend waits as long as the prompt is queued or running, because video workflows and model swaps on a shared GPU can take far longer than any fixed limit, and a limit only threw away work the server went on to finish. It stops only when the job fails (ComfyUI's error is reported) or is lost, meaning the server answers but has the prompt in neither its queue nor its history. A server that stops answering is retried until it comes back.
 
 ## Image editing (costumes)
 
