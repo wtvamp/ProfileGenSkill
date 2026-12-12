@@ -95,7 +95,7 @@ Fully generic — points at your own ComfyUI server and an exported API-format w
 | `comfyui_url` | `COMFYUI_URL` | required |
 | `comfyui_workflow` | `COMFYUI_WORKFLOW` | required (path to workflow JSON) |
 | `comfyui_gif_workflow` | `COMFYUI_GIF_WORKFLOW` | optional (enables native GIF) |
-| `comfyui_edit_workflow` | `COMFYUI_EDIT_WORKFLOW` | optional (enables costume edits; start from `assets/comfyui-workflow-kontext-edit-facelock.json`, or `...-kontext-edit.json` without ReActor) |
+| `comfyui_edit_workflow` | `COMFYUI_EDIT_WORKFLOW` | optional (enables costume edits; start from `assets/comfyui-workflow-kontext-edit-facelock.json`, or `...-kontext-edit.json` without ReActor; for NSFW costume pictures use `...-klein-edit-nsfw-facelock.json`, since Kontext refuses nudity) |
 | `comfyui_timeout_s` | `COMFYUI_TIMEOUT_S` | `600` |
 | `comfyui_client_id` | `COMFYUI_CLIENT_ID` | random UUID per run |
 

@@ -383,8 +383,15 @@ def test_costume_without_edit_support_falls_back_to_the_seed(tmp_path, monkeypat
     assert out["positive_prompt"].startswith("portrait of Vera, wearing pirate captain coat")
 
 
-@pytest.mark.parametrize("template", ["comfyui-workflow-kontext-edit.json", "comfyui-workflow-kontext-edit-facelock.json"])
-def test_kontext_edit_templates_resolve_every_injected_node(template):
+@pytest.mark.parametrize(
+    "template",
+    [
+        "comfyui-workflow-kontext-edit.json",
+        "comfyui-workflow-kontext-edit-facelock.json",
+        "comfyui-workflow-klein-edit-nsfw-facelock.json",
+    ],
+)
+def test_edit_templates_resolve_every_injected_node(template):
     from profilegen.backends.base import PromptSpec
     from profilegen.backends.comfyui import inject
 
@@ -392,8 +399,15 @@ def test_kontext_edit_templates_resolve_every_injected_node(template):
     injected, resolved = inject(workflow, PromptSpec(positive="edit me", negative="x", seed=5), "src.png")
     assert injected[resolved["positive_node"]]["inputs"]["text"] == "edit me"
     assert injected[resolved["source_node"]]["inputs"]["image"] == "src.png"
-    assert resolved["negative_node"] and resolved["output_node"]
-    assert resolved["seed_nodes"] and resolved["latent_node"] is None
+    assert resolved["output_node"] and resolved["seed_nodes"] and resolved["latent_node"] is None
+    if "kontext" in template:
+        assert resolved["negative_node"]
+    else:
+        # Klein's negative is a ConditioningZeroOut with no text, and its latent size is linked
+        # from GetImageSize: inject must leave both alone.
+        assert resolved["negative_node"] is None
+        assert injected[resolved["seed_nodes"][0]]["class_type"] == "RandomNoise"
+        assert all(not isinstance(n["inputs"].get("width"), int) for n in injected.values())
 
 
 def test_a_costume_with_only_the_other_variant_is_reachable_by_switching_both_at_once(tmp_path):
